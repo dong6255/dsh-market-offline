@@ -12,6 +12,7 @@ import type { InstallResult, PluginRunner } from './dsh-cli.ts'
 import { findDshInstallDir } from './dsh-install.ts'
 import { classifyPnpmFailure, HOST_NAMESPACE_RE, isTransientPnpmFailure } from './pnpm-compat.ts'
 import { conflictingEntryIds, dropFromManifest, hasDshManifest, hasLoadableEntry, mergeDuplicateReleaseAgeExcludes, pluginSubdirs, profileDir, readGitResolutionCommit, readInstalled, readInstalledVersion, readLockCommits, readManifestDeps, readProfileBundles, dropUnparseableBuildKeys } from './profile.ts'
+import { MARKET_PACKAGE_NAME_SET } from './market-identity.ts'
 import { logEvent } from './log.ts'
 import { clearReleaseBlockers, parseReleaseAgeBlockers, recordReleaseBlockers } from './release-blockers.ts'
 import { registryNameOf } from './official-desktop.ts'
@@ -353,7 +354,7 @@ export async function withHoistRecovery(
     // to a shut door (#982).
     const lockedTarget = pluginArgs.find(argument => !argument.startsWith('-') && argument !== verb) ?? ''
     const lockedName = registryNameOf(lockedTarget) ?? lockedTarget
-    if (lockedName !== 'dshmarket' && lockedName !== 'dsh-market') {
+    if (!MARKET_PACKAGE_NAME_SET.has(lockedName)) {
       result = {
         ...result,
         stderr: `${result.stderr}\n\n这是官方桌面端：上面「在命令行执行」这一条在这里用不了，请改在应用自己的「设置 → 插件」里操作（退出重启后，或先停用加载该包的插件再重启）。 / This is the official desktop app: the "run it from the command line" option above is not available here — use the app's own Settings → Plugins instead (after restarting, or after disabling the plugin that loads this package and restarting).`,

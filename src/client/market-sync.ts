@@ -232,6 +232,7 @@ const knownHostIdsRef = useRef(new Set<string>())
           ...base,
           state: 'done',
           needsRefresh: operation.outcome?.needsRefresh === true,
+          refreshToUse: operation.outcome?.refreshToUse === true,
           blockedBy: undefined,
           waitSince: undefined,
           reason: undefined,
@@ -274,9 +275,14 @@ const knownHostIdsRef = useRef(new Set<string>())
           // The journal does not carry the activation outcome, but a row that
           // already reported "refresh needed" must keep that report: this
           // projection runs after the live operation, not instead of it.
-          ? (existing?.needsRefresh === true
-              ? { state: 'done' as const, blockedBy: undefined, waitSince: undefined, reason: undefined }
-              : { state: 'done' as const, needsRefresh: false, blockedBy: undefined, waitSince: undefined, reason: undefined })
+          ? {
+              state: 'done' as const,
+              needsRefresh: existing?.needsRefresh === true,
+              refreshToUse: existing?.refreshToUse === true,
+              blockedBy: undefined,
+              waitSince: undefined,
+              reason: undefined,
+            }
           : {
               state: entry.state === 'cancelled' ? 'warned' as const : 'failed' as const,
               reason: entry.state === 'cancelled' ? t('agentDrainHistoryCancelled') : t('agentDrainHistoryFailedShort'),

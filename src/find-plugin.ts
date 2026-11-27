@@ -21,6 +21,7 @@
  * dialog (recommended), a direct install that still confirms first, or the
  * install command to copy.
  */
+import { MARKET_PACKAGE_NAME_SET, MARKET_PACKAGE_NAME } from './market-identity.ts'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -157,7 +158,7 @@ export interface Candidate {
  * something sensible from popular plugins, and an empty list helps no one.
  */
 export function recall(registry: Registry, terms: string[], limit = CANDIDATE_LIMIT, exclude: ReadonlySet<string> = new Set()): { candidates: Candidate[]; matched: number } {
-  const usable = registry.plugins.filter(plugin => plugin.deprecated !== true && plugin.npm !== 'dshmarket' && plugin.name !== 'dsh-market' && !exclude.has(plugin.name))
+  const usable = registry.plugins.filter(plugin => plugin.deprecated !== true && !isMarket(plugin) && !exclude.has(plugin.name))
   const rarity = termRarity(usable, terms)
   const scored = usable
     .map(plugin => ({ plugin, score: terms.length === 0 ? 0 : scoreFor(plugin, terms, registry.categories, rarity) }))
@@ -345,7 +346,7 @@ async function askForPicks(options: {
       messages: [Object.freeze({
         id: randomUUID(), role: 'user',
         content: [{ type: 'text', text: prompt.user }],
-        source: { kind: 'plugin:dshmarket' },
+        source: { kind: 'plugin:' + MARKET_PACKAGE_NAME },
       })],
       maxTokens: options.maxTokens,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
@@ -418,7 +419,7 @@ export const RECOMMEND_CANDIDATES = 40
 /** How many plugins a recommendation shows. */
 export const RECOMMEND_MAX = 10
 
-const isMarket = (plugin: RegistryPlugin): boolean => plugin.npm === 'dshmarket' || plugin.name === 'dsh-market'
+const isMarket = (plugin: RegistryPlugin): boolean => MARKET_PACKAGE_NAME_SET.has(plugin.npm ?? '') || MARKET_PACKAGE_NAME_SET.has(plugin.name)
 
 /**
  * The catalog entries the user already has: installed (by package name) or

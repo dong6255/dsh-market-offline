@@ -2,6 +2,7 @@
  * Market render helpers: derived display values and the card/row render closures the tabs share.
  */
 
+import { MARKET_PACKAGE_NAMES, MARKET_PACKAGE_NAME_SET } from '../market-identity.ts'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo } from 'react'
 import { Button, Menu, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
@@ -69,7 +70,7 @@ type MarketRenderIn = { props: MarketSectionProps }
   & Pick<MarketSyncCtx,
     'blockedNameSet' | 'catalogInstalled' | 'effectiveDisabledSet' | 'favoriteUrlSet' |
     'updateExemptSet'>
-  & Pick<MarketInstallCtx, 'blockToggleName' | 'favoriteStale'>
+  & Pick<MarketInstallCtx, 'blockToggleName' | 'doInstall' | 'favoriteStale'>
   & Pick<MarketOperationsCtx,
     'askRestore' | 'clearStaleFavorites' | 'doCancel' | 'doUpdate' | 'doUseSkin' | 'toggleBlock' |
     'toggleFavorite' | 'toggleUpdateExempt'>
@@ -84,7 +85,7 @@ export function useMarketRender(c: MarketRenderIn) {
     activations, askRestore, backupRestored, blockToggleName, blockedNameSet, bodyRef, bootId,
     busyUrl, cancelling, capsOpen, catalogInstalled, catalogVersionTip, catsOpen, catsSentinel,
     catsStuck, catsWrapRef, clearStaleFavorites, clearingStale, data, dependencyOnlyNames, doCancel,
-    doGroupAction, doToggle, doUpdate, doUpdateAll, doUseSkin, doneUrls,
+    doGroupAction, doInstall, doToggle, doUpdate, doUpdateAll, doUseSkin, doneUrls,
     effectiveDisabledSet, envReady, favoriteStale, favoriteUrlSet, groupOrder, groups,
     hostCompatibility, hotNames, hotUrls, ignoreUpdateNotices, ignoredUpdateSet, installTimes,
     installed, installedFiles, installedMenuName, installedSort, installedView, lang,
@@ -589,7 +590,7 @@ export function useMarketRender(c: MarketRenderIn) {
                     size="sm"
                     className={css.installBtn}
                     disabled={busyUrl !== null || !envReady}
-                    onClick={() => setConfirming(p)}
+                    onClick={() => p.intranet === true ? doInstall(p) : setConfirming(p)}
                   >{t('install')}</Button>
                 )
   }
@@ -767,10 +768,12 @@ export function useMarketRender(c: MarketRenderIn) {
         <div className={css.themeCardBody}>
           <div className={css.themeCardHead}>
             <div className={css.themeIdentity}>
-              <a className={`${css.nm} ${css.nmLink}`} href={p.url} target="_blank" rel="noreferrer" title={p.name} aria-label={`${p.name} — ${t('repoLink')}`}>
-                {pluginName(p.name, p.npm)}
-                {linksToGithub(p) && <GithubRepoMark className={css.repoMark} />}
-              </a>
+              {p.intranet === true
+                ? <button type="button" className={`${css.nm} ${css.nmButton}`} onClick={() => setConfirming(p)}>{pluginName(p.name, p.npm)}</button>
+                : <a className={`${css.nm} ${css.nmLink}`} href={p.url} target="_blank" rel="noreferrer" title={p.name} aria-label={`${p.name} — ${t('repoLink')}`}>
+                    {pluginName(p.name, p.npm)}
+                    {linksToGithub(p) && <GithubRepoMark className={css.repoMark} />}
+                  </a>}
               <div className={css.byline}>
                 <OwnerAvatar name={p.name} owner={p.owner || ''} icon={p.icon ?? undefined} trusted={p.source !== undefined} />
                 <span className={css.owner} title={p.owner}>{p.owner}</span>
@@ -835,7 +838,7 @@ export function useMarketRender(c: MarketRenderIn) {
                             size="sm"
                             className={css.installBtn}
                             disabled={busyUrl !== null || !envReady}
-                            onClick={() => setConfirming(p)}
+                            onClick={() => p.intranet === true ? doInstall(p) : setConfirming(p)}
                           >{t('install')}</Button>
                         )
                 : (
@@ -1023,7 +1026,7 @@ export function useMarketRender(c: MarketRenderIn) {
 
   /** Installed plugins the market itself cannot group (#60). */
   const groupableNames = Object.keys(installed)
-    .filter(name => name !== 'dsh-market' && name !== 'dshmarket' && !dependencyOnlyNames.has(name))
+    .filter(name => !MARKET_PACKAGE_NAME_SET.has(name) && !dependencyOnlyNames.has(name))
   /** Names already inside some group; everything else shows under "ungrouped". */
   const groupedNames = useMemo(() => new Set(Object.values(groups).flat()), [groups])
   const ungroupedNames = groupableNames.filter(name => !groupedNames.has(name))
@@ -1095,7 +1098,7 @@ export function useMarketRender(c: MarketRenderIn) {
   // Installed row; it is now a one-line notice on Installed that says what
   // updating does (MarketHead), so the version is named before it is taken.
   const marketOffer = (() => {
-    const self = installed['dshmarket'] !== undefined ? 'dshmarket' : 'dsh-market'
+    const self = MARKET_PACKAGE_NAMES.find(name => installed[name] !== undefined) ?? 'dsh-market'
     const status = updates[self]
     if (!status || !status.updateAvailable || updatedNames.includes(self) || quietUpdateSet.has(self)) return null
     return {

@@ -30,6 +30,11 @@ a standalone service:
   only used for the exact URL and username it was saved for. Turning the
   option off deletes the file. Anything running as the same OS user can read
   it, which is why it is not the default.
+- Intranet mode reads MySQL and MinIO keys from the DSH server environment.
+  The catalog account needs `SELECT` on `market_plugins`. The MinIO account
+  needs `s3:GetObject` on the plugin bucket. The server keeps storage addresses
+  and download links out of browser responses and verifies the package
+  checksum, name and version before handing the local file to DSH.
 - Its HTTP routes are registered with the host's web server and are meant to
   be reachable only where the host is reachable. It does not implement its
   own login.

@@ -76,8 +76,12 @@ const BLOCK = 512
  * @param gz - the gzipped tarball.
  * @param wanted - the exact entry name, npm-style (`package/plugins.json`).
  */
-export function fileFromTarball(gz: Buffer, wanted: string): Buffer | null {
-  const buf = gunzipSync(gz)
+export function fileFromTarball(gz: Buffer, wanted: string, maxOutputLength?: number): Buffer | null {
+  return fileFromTar(gunzipSync(gz, { maxOutputLength }), wanted)
+}
+
+/** Read one named regular file from a decompressed tar archive. */
+export function fileFromTar(buf: Buffer, wanted: string): Buffer | null {
   let offset = 0
   while (offset + BLOCK <= buf.length) {
     const name = buf.toString('utf8', offset + NAME_OFFSET, offset + NAME_OFFSET + NAME_LENGTH).replace(/\0.*$/s, '')

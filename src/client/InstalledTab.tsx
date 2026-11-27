@@ -2,6 +2,7 @@
  * The Installed tab: list and groups views, update/notes rows, install-task rows and per-plugin menus.
  */
 
+import { MARKET_PACKAGE_NAME_SET } from '../market-identity.ts'
 import { Button, DisclosureRow, Input, Menu, StateDot, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './Market.module.css'
 import { SearchInput } from './SearchInput.tsx'
@@ -504,7 +505,7 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
                         </span>
                         {entry?.deprecated === true && <span className={css.depBadge}>{t('deprecatedBadge')}</span>}
                       </div>
-                      {!missing && name !== 'dsh-market' && name !== 'dshmarket' && (
+                      {!missing && !MARKET_PACKAGE_NAME_SET.has(name) && (
                         <span className={css.irowMenu}>{renderInstalledBlockMenu(name)}</span>
                       )}
                       </div>

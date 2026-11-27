@@ -117,6 +117,47 @@ describe('DrainCoordinator', () => {
     bed.coordinator.dispose()
   })
 
+  it('a hot install with a client half reports refresh-to-use, even when the catalog name differs from the package', async () => {
+    // The wenbao incident: the ✓ row read as a bare "done" while the plugin's
+    // panel — and every tool gated on it — composes only on the next page
+    // load. The activation map is keyed by PACKAGE name while the operation
+    // carries the catalog's display name; the verdict must survive the gap.
+    const bed = harness()
+    const result = await bed.coordinator.begin({
+      kind: 'install',
+      name: '文宝',
+      url: 'https://dsh-market.invalid/intranet/@local/wenbao',
+      captureIntent: async () => ({ kind: 'install', name: '文宝', expected: { target: 'file:.dsh-market-packages/x.tgz' } }),
+      execute: async () => ({
+        status: 200,
+        payload: { ok: true, hot: true, activation: { '@local/wenbao': { state: 'live', hot: true, client: true } } },
+      }),
+    })
+    expect(result.mode).toBe('inline')
+    if (result.mode !== 'inline') return
+    expect(result.operation.outcome).toMatchObject({ hot: true, refreshToUse: true })
+    bed.coordinator.dispose()
+  })
+
+  it('a hot install without a client half does not ask for a refresh to use', async () => {
+    // Server-only plugin: live means usable now; a refresh prompt would be
+    // noise the user learns to ignore (AGENTS.md: 常态安静).
+    const bed = harness()
+    const result = await bed.coordinator.begin({
+      kind: 'install',
+      name: 'dsh-loop',
+      captureIntent: async () => ({ kind: 'install', name: 'dsh-loop', expected: { target: 'dsh-loop@1.0.0' } }),
+      execute: async () => ({
+        status: 200,
+        payload: { ok: true, hot: true, activation: { 'dsh-loop': { state: 'live', hot: true } } },
+      }),
+    })
+    expect(result.mode).toBe('inline')
+    if (result.mode !== 'inline') return
+    expect(result.operation.outcome).toMatchObject({ hot: true, refreshToUse: false })
+    bed.coordinator.dispose()
+  })
+
   /**
    * The report (#1134): a profile with ~81 idle sessions pinned one core at
    * 100% and grew RSS until DSH was restarted. The shape is a claim that keeps

@@ -18,6 +18,7 @@
  * only in the NEW build is introduced: the old instance has never heard of it.
  */
 
+import { MARKET_PACKAGE_NAME } from '../../src/market-identity.ts'
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -116,7 +117,7 @@ describe.skipIf(!HOST_CAN_SWAP).sequential('web e2e: the market reloads its own 
     // /status still names the old build — the page-versus-server mismatch.
     expect(await routeAnswers('/dsh-market/e2e-new-only')).toBeNull()
     expect((await status()).version).toBe(before)
-    expect(JSON.parse(readFileSync(join(profileDir(), 'node_modules', 'dshmarket', 'package.json'), 'utf8')).version).toBe(version)
+    expect(JSON.parse(readFileSync(join(profileDir(), 'node_modules', MARKET_PACKAGE_NAME, 'package.json'), 'utf8')).version).toBe(version)
   }, 300_000)
 
   it('reload-self swaps the new server half in, in the same process', async () => {

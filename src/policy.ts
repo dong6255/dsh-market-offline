@@ -33,6 +33,9 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { resolveDshHome } from './home-paths.ts'
+import { isIntranetMarket } from './intranet-config.ts'
+
+export { isIntranetMarket } from './intranet-config.ts'
 
 /** Text for the languages the market ships, with a fallback for the rest. */
 export type LocalizedLabel = Record<string, string>
@@ -313,6 +316,15 @@ let cached: { at: number; key: string; where: string; policy: Policy } | null = 
  * outbound request asks for the mirrors).
  */
 export function getPolicy(env: NodeJS.ProcessEnv = process.env, now: number = performance.now()): Policy {
+  const policy = currentFilePolicy(env, now)
+  return isIntranetMarket(env) ? {
+    ...policy,
+    catalogs: [], publicCatalog: false, userCatalogs: false,
+    telemetry: false, comments: false, externalImages: false,
+  } : policy
+}
+
+function currentFilePolicy(env: NodeJS.ProcessEnv, now: number): Policy {
   const home = resolveDshHome(undefined, env)
   const candidates = policyLocations(env, process.platform, home)
   const where = candidates.join('|')

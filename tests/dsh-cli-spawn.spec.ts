@@ -251,6 +251,22 @@ describe('--config overrides reach pnpm as environment variables (#615)', () => 
   })
 })
 
+it('keeps the package child from reopening the host env file or inheriting its market keys', async () => {
+  const entry = join(home, 'bin.js')
+  process.argv = [process.execPath, entry]
+  process.execArgv = ['--env-file=.env.intranet', '--env-file-if-exists', 'optional.env', '--no-warnings']
+  vi.stubEnv('DSH_MARKET_MYSQL_URL', 'mysql://private')
+  vi.stubEnv('DSH_MARKET_MINIO_ACCESS_KEY', 'private')
+  vi.stubEnv('DSH_MARKET_MINIO_SECRET_KEY', 'private')
+  const { runDshPlugin } = await import('../src/dsh-cli.ts')
+  const result = runDshPlugin('web', ['install'])
+  child.emit('close', 0)
+  await result
+  const [, args, { env }] = childProcess.spawn.mock.calls[0]!
+  expect(args).toEqual(['--no-warnings', entry, 'plugin', '--profile', 'web', 'install', '--reporter=ndjson'])
+  expect(Object.keys(env).some(key => /^DSH_MARKET_(?:MYSQL_URL|MINIO_(?:ACCESS|SECRET)_KEY)$/.test(key))).toBe(false)
+})
+
 describe('background process consoles (#530)', () => {
   describe.each(['win32', 'linux'])('%s', (os) => {
     describe.each(['node', 'fallback'])('%s launcher', (launcher) => {

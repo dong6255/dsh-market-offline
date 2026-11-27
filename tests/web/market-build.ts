@@ -4,6 +4,7 @@
  * newer version, added with `dsh plugin add`. Shared by the self-reload specs.
  */
 
+import { MARKET_PACKAGE_NAME } from '../../src/market-identity.ts'
 import { exec, execSync, spawnSync } from 'node:child_process'
 import { existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -51,7 +52,7 @@ const baseTarballs = new Map<string, string>()
 function baseTarball(scaffold: WebScaffold): string {
   let known = baseTarballs.get(scaffold.home)
   if (known === undefined) {
-    known = join(scaffold.home, readdirSync(scaffold.home).find(n => /^dshmarket-.*\.tgz$/.test(n))!)
+    known = join(scaffold.home, readdirSync(scaffold.home).find(n => n.startsWith(MARKET_PACKAGE_NAME + '-') && n.endsWith('.tgz'))!)
     baseTarballs.set(scaffold.home, known)
   }
   return known
@@ -103,9 +104,9 @@ export function apply(ctx, config) {
   }
   if (options.breakImport === true) source += "\nthrow new Error('e2e: this build cannot be loaded')\n"
   writeFileSync(entry, source)
-  const tarball = join(scaffold.home, `dshmarket-${version}.tgz`)
+  const tarball = join(scaffold.home, `${MARKET_PACKAGE_NAME}-${version}.tgz`)
   execSync(`tar czf ${JSON.stringify(tarball)} -C ${JSON.stringify(work)} package`)
-  const installedLib = join(scaffold.home, 'profiles', 'web', 'node_modules', 'dshmarket', 'lib')
+  const installedLib = join(scaffold.home, 'profiles', 'web', 'node_modules', MARKET_PACKAGE_NAME, 'lib')
   const kept = join(scaffold.home, `identity-${String(n)}`)
   if (options.keepIdentity === true) {
     mkdirSync(kept)

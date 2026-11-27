@@ -348,6 +348,7 @@ export function useMarketInstall(c: MarketInstallIn) {
   }
 
   const doInstall = useCallback((plugin: RegistryPlugin, force = false, version?: string, preferReject = false) => {
+    const requestedVersion = version ?? (plugin.intranet === true ? plugin.version : null)
     setBuildsSkipped(null)
     setConfirming(null)
     setInstallError(null)
@@ -369,7 +370,7 @@ export function useMarketInstall(c: MarketInstallIn) {
       body: JSON.stringify({
         url: plugin.url,
         ...(force ? { force: true } : {}),
-        ...(version !== undefined ? { version } : {}),
+        ...(requestedVersion != null ? { version: requestedVersion } : {}),
         ...(statusRef.current.agentDrain && !preferReject ? { busyPolicy: 'drain' } : {}),
       }),
     })
@@ -433,24 +434,35 @@ export function useMarketInstall(c: MarketInstallIn) {
           if (body.compatibility?.code === 'soft-incompatible') {
             setCompatibilityNotice(body.compatibility as CompatibilityNotice)
           }
+          // A hot install whose plugin declares a client half is live on the
+          // server but not in the page the user is looking at: that half is
+          // composed on the next load. The ✓ row has to say so — a bare
+          // "done" read as ready-to-use while the plugin's panel (and any
+          // tool gated on it) was still absent. Scan the whole activation
+          // map: it is keyed by package name, which need not be plugin.name.
+          const refreshToUse = body.hot === true && body.activation !== null && typeof body.activation === 'object'
+            && Object.values(body.activation as Record<string, ActivationInfo>).some(info => info.client === true)
           // `warned` keeps the ✓: the plugin IS installed, so calling a
           // compatibility risk a failure would misreport what happened.
-          setRecords(list => patchRecord(list, recordId, body.heldRelease !== undefined
-            // The plugin is installed and works; the profile's own
-            // minimumReleaseAge is why it is not the newest one. A `warned`
-            // keeps the ✓ that the install earned, and the record carries the
-            // version the hold refused so the row can offer it (#635).
-            ? {
-                state: 'warned',
-                reason: t('heldReleaseNotice')
-                  .replace('{0}', String(body.heldRelease.latest))
-                  .replace('{1}', String(body.heldRelease.installed ?? '')),
-                heldRelease: body.heldRelease,
-              }
-            : body.compatibility?.code === 'soft-incompatible'
-              && (body.compatibility.risks.length > 0 || (body.compatibility.brokenBundles?.length ?? 0) > 0)
-              ? { state: 'warned', reason: t('compatRiskBanner') }
-              : { state: 'done', needsRefresh: body.hot !== true }))
+          setRecords(list => patchRecord(list, recordId, {
+            ...(body.heldRelease !== undefined
+              // The plugin is installed and works; the profile's own
+              // minimumReleaseAge is why it is not the newest one. A `warned`
+              // keeps the ✓ that the install earned, and the record carries the
+              // version the hold refused so the row can offer it (#635).
+              ? {
+                  state: 'warned',
+                  reason: t('heldReleaseNotice')
+                    .replace('{0}', String(body.heldRelease.latest))
+                    .replace('{1}', String(body.heldRelease.installed ?? '')),
+                  heldRelease: body.heldRelease,
+                }
+              : body.compatibility?.code === 'soft-incompatible'
+                && (body.compatibility.risks.length > 0 || (body.compatibility.brokenBundles?.length ?? 0) > 0)
+                ? { state: 'warned', reason: t('compatRiskBanner') }
+                : { state: 'done', needsRefresh: body.hot !== true }),
+            ...(refreshToUse ? { refreshToUse: true } : {}),
+          }))
           refreshInstalled()
         } else {
           // The Host lost the drain capability between the status sample and

@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS market_plugins (
+  package_name VARCHAR(214) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  version VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  display_name VARCHAR(120) NOT NULL,
+  author VARCHAR(120) NOT NULL DEFAULT '',
+  category VARCHAR(60) NOT NULL DEFAULT 'tools',
+  description_zh TEXT NOT NULL,
+  description_en TEXT NOT NULL,
+  package_url VARCHAR(2048) NOT NULL,
+  sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  published_on DATE NOT NULL DEFAULT (CURRENT_DATE),
+  enabled BOOLEAN NOT NULL DEFAULT TRUE
+) DEFAULT CHARACTER SET utf8mb4;

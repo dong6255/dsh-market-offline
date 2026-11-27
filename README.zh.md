@@ -86,6 +86,22 @@ profile，因此不会出现在桌面端。请通过应用内的 **插件 → �
 
 </details>
 
+### 离线安装
+
+发布的压缩包声明了运行时依赖，`dsh plugin add` 需要能访问 registry。断网机器请先在有 registry 的机器上打自包含包：
+
+```sh
+npm run pack:offline
+```
+
+脚本会构建插件、把生产依赖树内置进压缩包，并从包内清单去掉 `dependencies`，pnpm 只解包、不解析。把 `dshmarket-intranet-<版本>-offline.tgz` 拷到目标机器安装：
+
+```sh
+dsh plugin --profile <profile> add dshmarket-intranet-<版本>-offline.tgz
+```
+
+市场分发的插件是另一回事：`scripts/offline-pack.mjs` 可把目录打成离线 bundle 导入，但带依赖的插件安装时仍会联网拉取依赖。
+
 ## 亮点功能
 
 <table>
@@ -240,6 +256,7 @@ DSHM_REGISTRY_URL=https://your-mirror.example/plugins.json dsh web
 
 适合想在公共目录之外加上自己的插件、或需要统一管控市场的团队。全部可选，什么都不配置时市场和以前一样。
 
+- [内网市场](deploy/intranet/README.md)从 MySQL 读取目录，从 MinIO 下载并安装插件。
 - **私有目录**：用 URL 或本地文件加上你们自己的 `plugins.json`，插件出现在「发现」页并标出来源，AI 搜索和推荐也会算进去
 - **私有 npm**：通过 profile 的 `.npmrc` 支持 Verdaccio、Nexus、Artifactory、GitHub Packages，私有包同样能查更新、看更新日志
 - **内网 Git**：从 GitLab、Gitea 等通过 https 或 ssh 安装

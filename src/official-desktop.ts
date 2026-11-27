@@ -1,5 +1,6 @@
 /** The official Electron profile is owned by DSH's in-process plugin manager. */
 
+import { MARKET_PACKAGE_NAME_SET as SELF_NAMES } from './market-identity.ts'
 import { clearStartupRepairEntry } from './startup-repair-report.ts'
 import { randomUUID } from 'node:crypto'
 import {
@@ -289,7 +290,6 @@ const REFUSAL_COPY: Record<string, { zh: string; en: string }> = {
  * The market's own package names. A desktop profile installs it from npm as
  * `dshmarket`; a fork or a local checkout can declare the repository's name.
  */
-const SELF_NAMES = new Set(['dshmarket', 'dsh-market'])
 
 /**
  * Why the market will not remove itself to update, and what to do instead.

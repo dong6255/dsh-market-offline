@@ -2,6 +2,7 @@
  * Market queue, groups and backup: queued runs, installed groups, update-all, and the backup / WebDAV / Gist actions.
  */
 
+import { MARKET_PACKAGE_NAMES } from '../market-identity.ts'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { drop, enqueue, type OperationRecord, patch as patchRecord } from './operations.ts'
 import {
@@ -456,7 +457,7 @@ export function useMarketGroupsBackup(c: MarketGroupsBackupIn) {
 
   // The market itself stays out of the batch: its update reloads this page
   // mid-run, which would strand the remaining items.
-  const selfName = installed['dshmarket'] !== undefined ? 'dshmarket' : 'dsh-market'
+  const selfName = MARKET_PACKAGE_NAMES.find(name => installed[name] !== undefined) ?? 'dsh-market'
   const updatableNames = Object.keys(installed).filter(
     name => name !== selfName
       && !effectiveDisabledSet.has(name)

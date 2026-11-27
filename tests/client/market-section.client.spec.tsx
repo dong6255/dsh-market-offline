@@ -5772,6 +5772,62 @@ describe('#60 enable/disable switches in the Installed tab', () => {
       expect(banners[0]!.textContent).toContain('2')
     })
   })
+
+  it('a hot install with a client half says "refresh to use" on the ✓ row, not a bare done (wenbao)', async () => {
+    // The incident: the server was live, the ✓ read as ready-to-use, but the
+    // plugin's panel composes only on the next page load — and its tools are
+    // gated on that panel. The banner alone was missed; the row must say it.
+    stubFetch({
+      '/dsh-market/install': () => ({
+        ok: true,
+        hot: true,
+        installed: { 'dsh-loop': '^1.0.0' },
+        activation: { 'dsh-loop': { state: 'live', reasons: [], bundle: true, hot: true, client: true } },
+      }),
+    })
+    render(<MarketSection {...props()} />)
+    await screen.findByText('dsh-loop')
+    let card: HTMLElement | null = screen.getByText('dsh-loop')
+    while (card !== null && within(card).queryAllByRole('button', { name: en.install }).length === 0) {
+      card = card.parentElement
+    }
+    fireEvent.click(within(card!).getAllByRole('button', { name: en.install })[0]!)
+    fireEvent.click(await screen.findByRole('button', { name: en.confirmInstall }))
+    // The banner stays (option D keeps it)…
+    await waitFor(() => expect(screen.getAllByText(re(en.refreshBanner)).length).toBeGreaterThan(0))
+    // …and the ✓ row itself names the next step, with the action beside it.
+    fireEvent.click(screen.getByRole('button', { name: en.opTitle }))
+    const panel = document.querySelector('[class*="opPanel"]')!
+    expect(panel.textContent).toContain(en.opDoneRefreshToUse)
+    expect(within(panel as HTMLElement).getByRole('button', { name: en.refresh })).toBeTruthy()
+  })
+
+  it('a hot install without a client half reads as done — no refresh it does not need', async () => {
+    // Server-only plugin: live means usable now. A refresh prompt here would
+    // be noise that trains the user to ignore the real one (AGENTS.md).
+    stubFetch({
+      '/dsh-market/install': () => ({
+        ok: true,
+        hot: true,
+        installed: { 'dsh-loop': '^1.0.0' },
+        activation: { 'dsh-loop': { state: 'live', reasons: [], bundle: true, hot: true } },
+      }),
+    })
+    render(<MarketSection {...props()} />)
+    await screen.findByText('dsh-loop')
+    let card: HTMLElement | null = screen.getByText('dsh-loop')
+    while (card !== null && within(card).queryAllByRole('button', { name: en.install }).length === 0) {
+      card = card.parentElement
+    }
+    fireEvent.click(within(card!).getAllByRole('button', { name: en.install })[0]!)
+    fireEvent.click(await screen.findByRole('button', { name: en.confirmInstall }))
+    await waitFor(() => expect(screen.getByRole('button', { name: en.opTitle })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: en.opTitle }))
+    const panel = document.querySelector('[class*="opPanel"]')!
+    expect(panel.textContent).toContain(en.opDone)
+    expect(panel.textContent).not.toContain(en.opDoneRefreshToUse)
+    expect(within(panel as HTMLElement).queryByRole('button', { name: en.refresh })).toBeNull()
+  })
 })
 
 /** #340: the banner counts what the page has not caught up with, and both
@@ -13640,6 +13696,70 @@ describe('Agent-safe drain mode (#411)', () => {
     await new Promise(resolve => setTimeout(resolve, 2200))
     // The journal has no activation outcome; it must not overwrite the one the
     // live operation already reported.
+    expect(screen.getAllByRole('button', { name: en.refresh }).length).toBeGreaterThan(0)
+  })
+
+  it('a Host-owned hot install with a client half reads "refresh to use", and the journal keeps it', async () => {
+    // The wenbao incident went through the drain: the ✓ row must carry the
+    // same verdict the inline path gives, and the terminal journal (which
+    // has no outcome of its own) must not erase it.
+    const activeId = 'boot-1-drain-14'
+    const doneId = 'boot-1-drain-15'
+    const status: Record<string, unknown> = {
+      active: false,
+      pnpm: true,
+      boot: 'boot-1',
+      restart: true,
+      installed: {},
+      agentDrain: true,
+      drainActive: true,
+      drainOperations: [
+        {
+          operationId: activeId,
+          kind: 'update',
+          name: 'dsh-loop',
+          state: 'draining',
+          createdAt: Date.now(),
+          startedAt: null,
+          finishedAt: null,
+          wait: { reason: 'agents', activeCount: 1, activeAgentIds: ['main'], since: Date.now() },
+          failure: null,
+          outcome: null,
+        },
+        {
+          operationId: doneId,
+          kind: 'install',
+          name: 'dsh-other',
+          url: 'https://github.com/alice/dsh-other',
+          state: 'succeeded',
+          createdAt: Date.now() - 1000,
+          startedAt: Date.now() - 900,
+          finishedAt: Date.now() - 500,
+          wait: null,
+          failure: null,
+          outcome: { needsRefresh: true, refreshToUse: true, restartRequired: false, activation: 'live', hot: true },
+        },
+      ],
+      drainHistory: [],
+    }
+    stubFetch({ '/dsh-market/status': status })
+    render(<MarketSection {...props()} />)
+    expect(await screen.findByText(/Waiting for 1 Agent/)).toBeTruthy()
+    expect(screen.getAllByText(en.opDoneRefreshToUse).length).toBeGreaterThan(0)
+
+    // The live operation is gone; only the journal describes what happened.
+    status.drainOperations = [(status.drainOperations as unknown[])[0]]
+    status.drainHistory = [{
+      at: Date.now(),
+      id: doneId,
+      kind: 'install',
+      name: 'dsh-other',
+      state: 'succeeded',
+      agentsAtStart: 1,
+      agentsAtEnd: 0,
+    }]
+    await new Promise(resolve => setTimeout(resolve, 2200))
+    expect(screen.getAllByText(en.opDoneRefreshToUse).length).toBeGreaterThan(0)
     expect(screen.getAllByRole('button', { name: en.refresh }).length).toBeGreaterThan(0)
   })
 

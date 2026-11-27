@@ -19,6 +19,7 @@
  *   remove-then-install pair, which the market still owns.
  */
 
+import { MARKET_PACKAGE_NAME } from '../../src/market-identity.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -220,7 +221,7 @@ describe.skipIf(!HAS_DSH).sequential('web e2e: the market updates ITSELF through
   const status = async (): Promise<{ version?: string; desktopHost?: boolean; selfReload?: boolean; selfManaged?: boolean }> =>
     (await scaffold.api('/dsh-market/status')).json() as never
   const diskVersion = (): string => (JSON.parse(readFileSync(
-    join(scaffold.home, 'profiles', 'web', 'node_modules', 'dshmarket', 'package.json'), 'utf8',
+    join(scaffold.home, 'profiles', 'web', 'node_modules', MARKET_PACKAGE_NAME, 'package.json'), 'utf8',
   )) as { version: string }).version
   const inPlace = hostHasUpdateBundle()
   const marketLog = async (): Promise<string> => (await scaffold.api('/dsh-market/logs')).text()
@@ -241,8 +242,8 @@ describe.skipIf(!HAS_DSH).sequential('web e2e: the market updates ITSELF through
   it('swaps its own server half through the host, answers the request that asked, and keeps serving', async () => {
     const before = await status()
     expect(before).toMatchObject({ desktopHost: true, selfManaged: true, version: current })
-    scaffold.publish('dshmarket', next)
-    const response = await post('/dsh-market/update', { name: 'dshmarket' })
+    scaffold.publish(MARKET_PACKAGE_NAME, next)
+    const response = await post('/dsh-market/update', { name: MARKET_PACKAGE_NAME })
     const body = await response.text()
     if (!inPlace) {
       // 0.2.1 has no in-place update, and removing the market from inside
@@ -267,7 +268,7 @@ describe.skipIf(!HAS_DSH).sequential('web e2e: the market updates ITSELF through
       await waitFor(async () => (await status().catch(() => ({ version: undefined }))).version, version => version === next, 'the new server half')
       expect(await marketLog()).not.toContain('inactive context')
       // Nothing is left half-done for the next start to repair.
-      expect(journal()).not.toContain('dshmarket')
+      expect(journal()).not.toContain(MARKET_PACKAGE_NAME)
       // The page's own "apply now" asks the server to swap; there is nothing
       // left to swap, and it says so instead of failing.
       const reload = await post('/dsh-market/reload-self', {})

@@ -3,6 +3,7 @@
  * Market UI shares between its section and toast components.
  */
 
+import { MARKET_PACKAGE_NAME_SET } from '../market-identity.ts'
 import type { DiagnosticReportV1 } from '../diagnostics.ts'
 import { findCatalogEntryForLocal } from '../catalog-local-match.ts'
 import { SEARCH_SYNONYM_GROUPS } from '../search-synonyms.ts'
@@ -46,6 +47,7 @@ export interface RegistryPlugin {
   tarball?: string | null
   /** Server-provided revision of this GitHub-only entry's compatibility source. */
   compatibilityRevision?: string
+  intranet?: true
   /** One legacy category id or several category ids. */
   category: string | string[]
   description?: LocalizedText
@@ -126,6 +128,7 @@ export function linksToGithub(plugin: Pick<RegistryPlugin, 'url' | 'source'>): b
 /** Why one catalog could not be read; the page words it, see `sourceErrorText`. */
 export interface SourceError {
   code: 'network' | 'timeout' | 'auth' | 'http' | 'invalid' | 'empty' | 'file' | 'env' | 'policy'
+    | 'intranet-config' | 'intranet-data' | 'intranet-auth'
   detail: string
 }
 
@@ -172,6 +175,7 @@ export function sourceErrorText(error: SourceError | undefined, t: Translate): s
   const key = {
     network: 'srcErrNetwork', timeout: 'srcErrTimeout', auth: 'srcErrAuth', http: 'srcErrHttp',
     invalid: 'srcErrInvalid', empty: 'srcErrEmpty', file: 'srcErrFile', env: 'srcErrEnv', policy: 'srcErrNetwork',
+    'intranet-config': 'srcErrIntranetConfig', 'intranet-data': 'srcErrIntranetData', 'intranet-auth': 'srcErrIntranetAuth',
   }[error.code]
   return t(key).replace('{0}', error.detail)
 }
@@ -190,7 +194,8 @@ export interface HostCompatibility {
 export type HostCompatibilityMap = Record<string, HostCompatibility>
 
 /** Keep GitHub packages in one repository distinct, independently of their display names. */
-export function hostCompatibilityKey(plugin: Pick<RegistryPlugin, 'npm' | 'url'>): string | null {
+export function hostCompatibilityKey(plugin: Pick<RegistryPlugin, 'npm' | 'url' | 'intranet'>): string | null {
+  if (plugin.intranet === true) return null
   if (typeof plugin.npm === 'string' && plugin.npm !== '') return NPM_NAME_RE.test(plugin.npm) ? plugin.npm : null
   return parseSourceUrl(plugin.url) === null ? null : plugin.url
 }
@@ -348,6 +353,8 @@ export interface DrainOperationWire {
     restartRequired: boolean
     activation: string | null
     hot: boolean
+    /** Absent on hosts predating the refresh-to-use verdict. */
+    refreshToUse?: boolean
   } | null
 }
 
@@ -485,6 +492,9 @@ export interface ActivationInfo {
   loadedByProfile?: true
   /** Explicit dsh.kind library, without a plugin surface. */
   library?: true
+  /** Set on `live` when the package declares a client half the running page
+   * has not composed yet — it arrives with the next page load. */
+  client?: true
 }
 
 /**
@@ -728,7 +738,7 @@ export interface ListQuery {
  * standing in it."
  */
 export function isMarketItself(plugin: Pick<RegistryPlugin, 'name' | 'npm'>): boolean {
-  return plugin.name === 'dsh-market' || plugin.npm === 'dshmarket'
+  return MARKET_PACKAGE_NAME_SET.has(plugin.name) || MARKET_PACKAGE_NAME_SET.has(plugin.npm ?? '')
 }
 
 /**

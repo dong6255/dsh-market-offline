@@ -303,7 +303,7 @@ export function MarketDialogs({ c }: { c: MarketDialogsCtx }) {
               fold rows sat in the same block as the blurb (#739). */}
           <div className={css.confirmFold}>
           {capabilityDetail(confirming)}
-          <ConfirmFold
+          {confirming.intranet !== true && <ConfirmFold
             icon={<ConfirmTerminalIcon />}
             title={t('cmdDetails')}
             open={cmdOpen}
@@ -323,7 +323,7 @@ export function MarketDialogs({ c }: { c: MarketDialogsCtx }) {
                 </div>
               )
             })()}
-          </ConfirmFold>
+          </ConfirmFold>}
           </div>
           {(looksTerminal(confirming, lang) || confirming.deprecated === true) && (
             <div className={css.installCaution}>
@@ -337,7 +337,7 @@ export function MarketDialogs({ c }: { c: MarketDialogsCtx }) {
                   <p className={css.installCautionBody}>{t('terminalCautionBody')}</p>
                   <p className={css.installCautionFoot}>
                     <span>{t('terminalCautionStartup')}</span>
-                    <a className={css.installCautionLink} href={confirming.url + '#readme'} target="_blank" rel="noreferrer">{t('terminalCautionLink')}</a>
+                    {confirming.intranet !== true && <a className={css.installCautionLink} href={confirming.url + '#readme'} target="_blank" rel="noreferrer">{t('terminalCautionLink')}</a>}
                   </p>
                 </>
               )}

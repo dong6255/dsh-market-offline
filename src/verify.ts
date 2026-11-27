@@ -63,6 +63,13 @@ export interface ActivationResult {
   loadedByProfile?: true
   /** The package explicitly declares itself a library, without a plugin surface. */
   library?: true
+  /**
+   * Set on `live` when the package declares a client half (`dsh.client`).
+   * The running page composes that half only on its next load, so "live"
+   * here means the server is serving while the UI the user is looking at
+   * does not have the plugin yet — a ✓ that reads as ready-to-use is not.
+   */
+  client?: true
 }
 
 /**
@@ -625,6 +632,7 @@ export function verifyActivation(
       ],
       bundle: inBundles,
       hot: true,
+      ...(dsh.client !== undefined ? { client: true as const } : {}),
     }
   }
 

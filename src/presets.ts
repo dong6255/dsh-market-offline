@@ -17,6 +17,7 @@ import { readMarketState, writeMarketState } from './hot.ts'
 import { applyBundleOrder, mergeOrder, readBundleRules, readBundleStack, validateOrder } from './order.ts'
 import { createProfileSnapshot, DEFAULT_MAX_SNAPSHOTS } from './snapshot.ts'
 import { trialValidate, type TrialDiff, type TrialIssue } from './trial.ts'
+import { MARKET_PACKAGE_NAME_SET as MARKET_SELF_NAMES } from './market-identity.ts'
 import { logEvent } from './log.ts'
 
 /** Group-style name rule: letters/digits (incl. CJK), spaces, _, -; ≤ 40 chars, at least one non-space. */
@@ -29,7 +30,7 @@ const PRESET_NAME_RE = /^[\p{L}\p{N}_ -]{1,40}$/u
  * applying (issue #98 analysis: applyPreset self-disable guard). They are
  * filtered at save/import time and again at apply time (defense in depth).
  */
-const MARKET_SELF_NAMES = new Set(['dsh-market', 'dshmarket'])
+
 
 /** Maximum presets stored per profile (quota — issue #98 analysis). */
 export const MAX_PRESETS = 50

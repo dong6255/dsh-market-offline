@@ -9,7 +9,7 @@ import { createElement as h } from 'react'
 import type { ReactNode } from 'react'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
 import { missingIcons } from './icons.ts'
-import { en, ja, zh } from './locales.ts'
+import { marketDictionaries } from './locales.ts'
 import { InstallToast } from './InstallToast.tsx'
 import { MarketErrorBoundary } from './ErrorBoundary.tsx'
 import { MarketSection } from './MarketSection.tsx'
@@ -31,7 +31,9 @@ import { AddMenuMarketItem } from './AddMenuMarketItem.tsx'
 import { updateNotifications } from './update-notifications.ts'
 import { installPluginsUpdateIndicator } from './PluginsUpdateIndicator.tsx'
 import css from './Market.module.css'
-import type { ThemeSnapshot, Translate } from './market-data.ts'
+import { api, type ThemeSnapshot, type Translate } from './market-data.ts'
+import type { MarketBranding } from '../intranet-config.ts'
+import { MARKET_PACKAGE_NAME } from '../market-identity.ts'
 
 const NS = 'dsh-market'
 
@@ -64,16 +66,6 @@ interface SettingsScopeHost {
     register(options: Record<string, unknown>, render: () => unknown): unknown
   }
 }
-
-/**
- * The package name the host keys a bundle's own configuration by.
- *
- * `plugins.bundle.config` on dsh 0.1.7+ is keyed by the BUNDLE's package
- * name. The market's is `dshmarket` — the name `dsh plugin add dshmarket`
- * installs and the one its own `package.json` declares — which is not the
- * same string as the locale namespace (`dsh-market`) this file uses for copy.
- */
-const MARKET_PACKAGE_NAME = 'dshmarket'
 
 /**
  * The detail-page subject as this file reads it: `pkg` is present on bundle
@@ -126,7 +118,7 @@ export const name = 'dsh-market'
 // already hard-depends on it. This cordis's object-form inject means
 // intercept config, NOT {required,optional} — do not use it here.
 export const inject = ['slots', 'locale', 'theme']
-export function apply(ctx: MarketClientContext): void {
+export async function apply(ctx: MarketClientContext): Promise<void> {
   // Older hosts resolve the primitives module but lack the rc.6 exports the
   // market renders with. Skip registration (market simply absent from the
   // settings list) rather than throwing mid-render and blanking the dialog.
@@ -156,7 +148,7 @@ export function apply(ctx: MarketClientContext): void {
   // send it. A hook on the host side would be the better place for this —
   // none exists today.
   try {
-    mountMarket(ctx)
+    mountMarket(ctx, await loadMarketBranding())
   } catch (error) {
     console.error(
       '[dsh-market] mounting failed, so the market is missing for this session. '
@@ -167,12 +159,26 @@ export function apply(ctx: MarketClientContext): void {
   }
 }
 
+async function loadMarketBranding(): Promise<MarketBranding> {
+  try {
+    const response = await fetch(api('/dsh-market/branding'), { cache: 'no-store', signal: AbortSignal.timeout(2500) })
+    if (response.ok) {
+      const branding = await response.json() as MarketBranding | null
+      return {
+        title: typeof branding?.title === 'string' ? branding.title : undefined,
+        subtitle: typeof branding?.subtitle === 'string' ? branding.subtitle : undefined,
+      }
+    }
+  } catch { /* Use the built-in name when the setting is unavailable. */ }
+  return {}
+}
+
 /**
  * The market's mounts, split out only so apply() can contain a throw from any
  * of them. Not exported: the split is a guard, not a surface.
  */
-function mountMarket(ctx: MarketClientContext): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja }), 'dsh-market: dictionaries')
+function mountMarket(ctx: MarketClientContext, branding: MarketBranding): void {
+  ctx.effect(() => ctx.locale.register(NS, marketDictionaries(branding)), 'dsh-market: dictionaries')
   const t = ctx.locale.bind(NS)
   ctx.effect(() => updateNotifications.start(), 'dsh-market: update snapshots')
   ctx.effect(() => installPluginsUpdateIndicator(ctx, t, ctx.locale), 'dsh-market: Plugins update indicator')

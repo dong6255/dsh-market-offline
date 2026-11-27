@@ -7,6 +7,7 @@ import { BODY_STALL_TIMEOUT_MS, HEADERS_TIMEOUT_MS, readBodyWhileProgressing } f
 import { logEvent } from './log.ts'
 import { configuredProxy, marketFetch } from './net.ts'
 import { catalogFromPackage } from './catalog-npm.ts'
+import { loadIntranetCatalog, type IntranetPackage } from './intranet.ts'
 import { activeRegion, catalogSourcesFor, routesFor, type CatalogSource, type Region } from './regions.ts'
 import { NPM_NAME_RE } from './sources.ts'
 import {
@@ -93,6 +94,8 @@ export interface RegistryPlugin {
    * that catalog's own directory; a catalog's own text cannot set it.
    */
   offlineTarball?: string
+  /** Verified source coordinates for a package from the MySQL catalog. Server only. */
+  intranetPackage?: IntranetPackage
   /** The version an administrator's policy fixed this entry to. */
   pinned?: string
   /** Curated screenshot URLs. */
@@ -258,7 +261,7 @@ function sourceKey(source: CatalogSource): string {
 function asRegistry(value: unknown): Registry {
   const data = value as Registry
   if (!Array.isArray(data.plugins) || data.plugins.length === 0) throw new Error('the catalog came back empty')
-  const plugins = data.plugins.map((plugin, index) => {
+  const plugins = data.plugins.map(({ intranetPackage: _intranet, ...plugin }, index) => {
     const category = pluginCategories(plugin)
     if (category.length === 0) throw new Error(`catalog plugin ${String(index)} carries no usable category`)
     const previousNpm = pluginPreviousNpm(plugin)
@@ -362,7 +365,9 @@ async function loadMerged(region: Region, config: ReturnType<typeof catalogConfi
   const publicLoad: Promise<{ registry: Registry } | { error: unknown }> | null = config.publicEnabled
     ? loadPublicCatalog(region).then(registry => ({ registry }), (error: unknown) => ({ error }))
     : null
-  const extras: ExtraResult[] = await Promise.all(config.extras.map(source => loadExtra(source)))
+  const extras: ExtraResult[] = config.intranet
+    ? [await loadIntranetCatalog()]
+    : await Promise.all(config.extras.map(source => loadExtra(source)))
   const publicResult = publicLoad === null ? null : await publicLoad
   const publicRegistry = publicResult !== null && 'registry' in publicResult ? publicResult.registry : null
   const publicInfo: SourceInfo = {
@@ -385,7 +390,9 @@ async function loadMerged(region: Region, config: ReturnType<typeof catalogConfi
     // source there is; otherwise name the first thing that broke.
     const message = publicResult !== null && 'error' in publicResult && config.extras.length === 0
       ? (publicResult.error instanceof Error ? publicResult.error.message : String(publicResult.error))
-      : sources.map(source => `${source.id}: ${source.error?.code ?? 'off'}${source.error?.detail ? ` ${source.error.detail}` : ''}`).join(' · ')
+      : config.intranet
+        ? '内网目录暂时读不到。请重试或联系管理员。 / The intranet catalog could not be loaded. Try again or contact your administrator.'
+        : sources.map(source => `${source.id}: ${source.error?.code ?? 'off'}${source.error?.detail ? ` ${source.error.detail}` : ''}`).join(' · ')
     throw new CatalogLoadError(message === '' ? 'no catalog is available' : message, sources)
   }
   const inputs: unknown[] = [publicRegistry, ...extras.map(extra => extra.registry)]

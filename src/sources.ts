@@ -940,9 +940,10 @@ export { findCatalogEntryForLocal, resolveCatalogRestore } from './catalog-local
  * repo tarball and get the wrong package name (and its build scripts).
  */
 export function restoreTargetForLocal(
-  entry: { url: string; npm?: unknown },
+  entry: { url: string; npm?: unknown; intranetPackage?: unknown },
   identities: readonly string[] = [],
 ): string | null {
+  if (entry.intranetPackage !== undefined) return null
   const base = installTargetFor(entry)
   if (base === null) return null
   if (!base.startsWith('github:') || base.includes('#path:/')) return base

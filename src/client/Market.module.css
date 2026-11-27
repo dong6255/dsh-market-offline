@@ -14,7 +14,7 @@
 /* The sentence follows the name and is allowed to wrap: it is the one piece of
    prose in the header, and truncating it would say less than wrapping does. */
 .headTop > .titleRow > .sub{max-width:100%}
-.title{font-size:15px;line-height:22px;font-weight:600;margin:0;white-space:nowrap;color:var(--dsw-alias-label-primary,#1f2328)}
+.title{min-width:0;max-width:100%;font-size:15px;line-height:22px;font-weight:600;margin:0;overflow-wrap:anywhere;color:var(--dsw-alias-label-primary,#1f2328)}
 .sub{flex:1 1 auto;min-width:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#8b93a1);margin:0}
 .sidebarTip{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#5c6570)}
 .updateCheckNotice{display:flex;align-items:center;flex-wrap:wrap;gap:0 6px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#5c6570)}

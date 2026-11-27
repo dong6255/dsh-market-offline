@@ -95,6 +95,22 @@ its own dsh: it may be older than the one `npm` would give you (#139).
 
 </details>
 
+### Offline installation
+
+The published tarball declares runtime dependencies, so `dsh plugin add` needs registry access. For an air-gapped machine, pack a self-contained tarball on a machine that has registry access:
+
+```sh
+npm run pack:offline
+```
+
+This builds the package, embeds the production dependency tree in the archive, and removes `dependencies` from the packed manifest, so pnpm only extracts files and resolves nothing. Copy `dshmarket-intranet-<version>-offline.tgz` to the target machine and install it:
+
+```sh
+dsh plugin --profile <profile> add dshmarket-intranet-<version>-offline.tgz
+```
+
+Plugins distributed through the market are a separate matter: `scripts/offline-pack.mjs` bundles a catalog for offline import, but plugins with dependencies still fetch those dependencies at install time.
+
 ## Features
 
 <table>

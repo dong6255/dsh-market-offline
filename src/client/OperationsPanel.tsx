@@ -254,7 +254,10 @@ function statusLine(t: Translate, lang: 'zh' | 'en', record: OperationRecord, ah
     case 'warned':
       return record.reason !== undefined ? localizeBilingual(record.reason, lang) : t('opDone')
     case 'done':
-      return record.needsRefresh === true ? t('opDoneRefresh') : t('opDone')
+      // "Refresh to use" outranks the plain refresh note: the plugin is live
+      // on the server, and the page load is what makes it usable at all.
+      return record.refreshToUse === true ? t('opDoneRefreshToUse')
+        : record.needsRefresh === true ? t('opDoneRefresh') : t('opDone')
   }
 }
 
@@ -484,7 +487,7 @@ export function OperationsPanel(props: OperationsPanelProps) {
                           <Button variant="ghost" size="sm" onClick={() => props.onDismiss(record)}>{t('opDequeue')}</Button>
                         </>
                   )}
-                  {record.state === 'done' && record.needsRefresh === true && (
+                  {record.state === 'done' && (record.needsRefresh === true || record.refreshToUse === true) && (
                     <Button variant="primary" size="sm" onClick={props.onRefresh}>{t('refresh')}</Button>
                   )}
                   {record.state === 'failed' && (record.blockedBuilds ?? []).length > 0 && props.onApproveBuilds !== undefined && (

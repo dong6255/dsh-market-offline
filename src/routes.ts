@@ -22,7 +22,10 @@ import { CatalogLoadError, forgetCatalog, loadRegistry, pluginCategories, type R
 import {
   catalogConfig, entryAllowed, MAX_USER_CATALOGS, parseCatalogInput, probeCatalog, setUserCatalogs, userCatalogId, type SourceInfo,
 } from './catalogs.ts'
-import { clientPolicy, getPolicy, pinnedVersion } from './policy.ts'
+import { clientPolicy, getPolicy, isIntranetMarket, pinnedVersion } from './policy.ts'
+import { marketBranding } from './intranet-config.ts'
+import { downloadIntranetPackage, IntranetInstallError, intranetInstallTarget } from './intranet.ts'
+import { MARKET_PACKAGE_NAME, MARKET_PACKAGE_NAMES, MARKET_PACKAGE_NAME_SET as SELF_NAMES } from './market-identity.ts'
 import { setNpmrcProfileDir } from './npmrc.ts'
 import { BundleError, extractBundle, isInsideOfflineRoot, MAX_BUNDLE_BYTES, type ExtractedBundle } from './offline.ts'
 import { settingsNamespaceState } from './settings.ts'
@@ -34,7 +37,7 @@ import {
 } from './hot.ts'
 import { createGroup, deleteGroup, removeFromGroups, renameGroup, setGroupMembers } from './groups.ts'
 import { dshHostInfo, findDshInstallDir } from './dsh-install.ts'
-import { catalogReleaseManifest, deriveHostCompatibility, DiscoveryManifestIndex, findCompatibleVersion, githubCompatibilityRevision, type HostCompatibility } from './discovery-compatibility.ts'
+import { catalogReleaseManifest, deriveHostCompatibility, DiscoveryManifestIndex, findCompatibleVersion, githubCompatibilityRevision, manifestFacts, type HostCompatibility } from './discovery-compatibility.ts'
 import { configurePersistentLog, exportLogs, logEvent, readPersistentLog } from './log.ts'
 import { marketFetch } from './net.ts'
 import { catalogReleaseSourceOf, publishedReleaseUpdate, type CatalogReleaseSource } from './release-updates.ts'
@@ -110,7 +113,7 @@ export type { UpdateStatus } from './updates.ts'
 const DISCOVERY_RETRY_MS = 30_000
 
 type DiscoveryVerdict = HostCompatibility & { retryAfterMs?: number; catalogChanged?: true }
-type DiscoveryPlugin = RegistryPlugin & { compatibilityRevision?: string }
+type DiscoveryPlugin = RegistryPlugin & { compatibilityRevision?: string; intranet?: true }
 type DiscoveryCatalog = Omit<Registry, 'plugins'> & { plugins: DiscoveryPlugin[] }
 
 /** These revisions describe the server's catalog, independently of what its source includes. */
@@ -124,8 +127,9 @@ function discoveryCatalog(registry: Registry) {
   if (previous !== undefined) return previous
   const revisions = new Map<string, { entry: RegistryPlugin; revision: string }>()
   const plugins = registry.plugins.map((original): DiscoveryPlugin => {
-    // Where a bundle's package file sits on this machine is the server's business, not the page's.
-    const entry: RegistryPlugin = original.offlineTarball === undefined ? original : (({ offlineTarball: _path, ...rest }) => rest)(original)
+    // Package locations are only used by the server.
+    const { offlineTarball: _path, intranetPackage, ...entry } = original
+    if (intranetPackage !== undefined) return { ...entry, intranet: true }
     if ((entry.npm == null || entry.npm === '') && typeof entry.url === 'string' && parseSourceUrl(entry.url) !== null) {
       const revision = githubCompatibilityRevision(entry)
       revisions.set(entry.url, { entry, revision })
@@ -318,7 +322,6 @@ export function marketVersion(): string {
 }
 
 /** The market's own package names, as they appear in a profile manifest. */
-const SELF_NAMES = new Set(['dshmarket', 'dsh-market'])
 
 /**
  * Rebuild a GitHub target for an update.
@@ -870,7 +873,7 @@ export function mountMarketRoutes(
   // profile has answered the question the probe exists to ask, and measuring
   // over the top of that answer would quietly override a deliberate choice a
   // few seconds after boot.
-  if (config.region === undefined) {
+  if (config.region === undefined && !isIntranetMarket()) {
     void resolveRegion(undefined).then(({ region: probed }) => {
       // A manual choice made while the probe was pending, or a replacement
       // mount created after this one was disposed, owns the region now.
@@ -3381,6 +3384,7 @@ export function mountMarketRoutes(
       return { updateExempt: state.updateExempt ?? [], disabled: [...inactive], blocked: [...blocked] }
     },
     check: async force => {
+      if (isIntranetMarket()) return { updates: {} }
       const installed = readInstalled(config.profile, activeProfileDir)
       if (Object.keys(installed).length === 0) return { updates: {} }
       const { channelFor, onlineSourceFor, catalogNpmByRepo, releaseSources, sourceMigrationFor, lookupFailed } = await updateCheckInputs()
@@ -3415,6 +3419,7 @@ export function mountMarketRoutes(
     response: ServerResponse,
     region: Region,
     event: 'update-compat' | 'install-compat',
+    localManifest?: Record<string, unknown>,
   ): Promise<boolean> {
     if (force || npmName === null) return false
     const host = dshHostInfo()
@@ -3435,8 +3440,8 @@ export function mountMarketRoutes(
     // answer is also what tells us whether the pin IS the latest release — in
     // which case there is nothing extra to ask for.
     const registry = routesFor(region).npmRegistry
-    const latest = (await discoveryManifests.lookup([npmName], registry, { record: false }))[npmName] ?? null
-    const facts = version === null || latest?.version === version
+    const latest = localManifest === undefined ? (await discoveryManifests.lookup([npmName], registry, { record: false }))[npmName] ?? null : null
+    const facts = localManifest !== undefined ? manifestFacts(localManifest) : version === null || latest?.version === version
       ? latest
       : await discoveryManifests.lookupVersion(npmName, version, registry)
     const verdict = deriveHostCompatibility(
@@ -3459,7 +3464,7 @@ export function mountMarketRoutes(
         // entry's `npm` while the update branch had nothing. The value is
         // already here — it is this function's first argument and the key the
         // registry lookup above used — so publish it.
-        npmName,
+        ...(localManifest === undefined ? { npmName } : { npmName: null }),
       },
       error: nothingWasInstalled
         ? `${displayName} ${version ?? ''} 要求的 DSH 版本是 ${verdict.requirement ?? '未知'}，而当前运行的是 ${host?.version ?? '未知版本'}，装上多半会直接报错。已停止，没有安装任何东西。 / ${displayName} ${version ?? ''} declares it needs DSH ${verdict.requirement ?? '(unknown)'}, and this host is ${host?.version ?? 'unknown'}; installing it would most likely break the plugin. Nothing was installed.`
@@ -3509,7 +3514,7 @@ export function mountMarketRoutes(
    * development checkout has no newer files on disk to switch to.
    */
   const selfPackageName = (): string | null =>
-    ['dshmarket', 'dsh-market'].find(candidate => readInstalled(config.profile, activeProfileDir)[candidate] !== undefined) ?? null
+    MARKET_PACKAGE_NAMES.find(candidate => readInstalled(config.profile, activeProfileDir)[candidate] !== undefined) ?? null
   const hostHmr = () => asHmr(host.get?.('hmr'))
   const selfReloadAvailable = (): boolean =>
     hostHmr() !== undefined && host.get?.('profileContext') !== undefined && selfPackageName() !== null
@@ -4353,6 +4358,19 @@ export function mountMarketRoutes(
 
     registerRoute({
       kind: 'exact',
+      path: '/dsh-market/branding',
+      handler: (request, response) => {
+        if (request.method !== 'GET') {
+          response.writeHead(405, { allow: 'GET' })
+          response.end()
+          return
+        }
+        sendJson(response, 200, marketBranding())
+      },
+    }),
+
+    registerRoute({
+      kind: 'exact',
       path: '/dsh-market/registry',
       handler: async (request, response) => {
         if (request.method !== 'GET') {
@@ -4541,7 +4559,7 @@ export function mountMarketRoutes(
           // whatever can reach the host, and the market only ever searches for
           // a plugin it is showing the user anyway.
           const registry = await loadRegistry()
-          if (!registry.plugins.some(plugin => plugin.npm === npmName)) {
+          if (!registry.plugins.some(plugin => plugin.npm === npmName && plugin.intranetPackage === undefined)) {
             sendJson(response, 400, { error: 'package is not in the curated registry' })
             return
           }
@@ -5185,7 +5203,7 @@ export function mountMarketRoutes(
             const body = (await readJsonBody(request)) as { name?: unknown; enabled?: unknown }
             const name = typeof body.name === 'string' ? body.name : ''
             const enabled = body.enabled === true
-            if (name === 'dsh-market' || name === 'dshmarket') {
+            if (SELF_NAMES.has(name)) {
               sendJson(response, 400, { error: 'the market cannot be disabled from its own page; use the dsh CLI' })
               return
             }
@@ -6006,7 +6024,7 @@ export function mountMarketRoutes(
           // Same door, one notch wider for the desktop proxy (#903): the
           // card hides a remove button that could only ever answer 403.
           selfUninstallReachable: selfUninstallReachableFrom(request),
-          selfManaged: installed.dshmarket !== undefined || installed['dsh-market'] !== undefined,
+          selfManaged: MARKET_PACKAGE_NAMES.some(name => installed[name] !== undefined),
           // Whether POST /dsh-market/reload-self can swap a newer build of the
           // market in without restarting DSH. The page that has just loaded a
           // newer client than this server reads it to choose between "reload
@@ -8471,7 +8489,7 @@ export function mountMarketRoutes(
           // button whose failure leaves the user with no other way out of the
           // page they are looking at (#903).
           sendJson(response, 403, {
-            error: `不能从这个地址卸载插件市场（只接受本机同源请求）。请在运行 DSH 的机器上执行 \`dsh plugin --profile ${config.profile} remove dshmarket\`；桌面端也可以在它自己的「设置 → 插件」里移除。 / The market can only be removed from the same machine it runs on. Run \`dsh plugin --profile ${config.profile} remove dshmarket\` there, or remove it from the desktop app's Settings → Plugins.`,
+            error: `不能从这个地址卸载插件市场（只接受本机同源请求）。请在运行 DSH 的机器上执行 \`dsh plugin --profile ${config.profile} remove ${MARKET_PACKAGE_NAME}\`；桌面端也可以在它自己的「设置 → 插件」里移除。 / The market can only be removed from the same machine it runs on. Run \`dsh plugin --profile ${config.profile} remove ${MARKET_PACKAGE_NAME}\` there, or remove it from the desktop app's Settings → Plugins.`,
           })
           return
         }
@@ -8486,7 +8504,7 @@ export function mountMarketRoutes(
               return
             }
             const installed = readInstalled(config.profile, activeProfileDir)
-            const selfName = ['dshmarket', 'dsh-market'].find(candidate => installed[candidate] !== undefined)
+            const selfName = MARKET_PACKAGE_NAMES.find(candidate => installed[candidate] !== undefined)
             if (selfName === undefined) {
               sendJson(response, 400, { error: 'the market is not an installed dependency of this profile' })
               return
@@ -8597,7 +8615,7 @@ export function mountMarketRoutes(
                 hmr: hostHmr,
                 runningVersion: marketVersion(),
                 installedVersion: () => name === null ? null : readInstalledVersion(config.profile, name, activeProfileDir),
-                packageDir: () => join(activeProfileDir, 'node_modules', name ?? 'dshmarket'),
+                packageDir: () => join(activeProfileDir, 'node_modules', name ?? MARKET_PACKAGE_NAME),
                 instanceId: instanceClaim?.id ?? '',
                 log: (level, detail) => logEvent(level, 'reload', detail),
               })
@@ -8909,7 +8927,7 @@ export function mountMarketRoutes(
             // has a concrete thing to go fix, so an override would only help
             // them break their next boot.
             const force = body.force === true
-            if (name === 'dsh-market' || name === 'dshmarket') {
+            if (SELF_NAMES.has(name)) {
               sendJson(response, 400, { error: 'the market cannot uninstall itself; use the dsh CLI' })
               return
             }
@@ -9300,7 +9318,9 @@ export function mountMarketRoutes(
             const entry = registry.plugins.find(p => p.url.toLowerCase() === url.toLowerCase())
             if (entry === undefined) {
               logEvent('warn', 'install-rejected', `not in curated registry: ${url.slice(0, 120)}`)
-              sendJson(response, 400, { error: 'plugin is not in the curated registry' })
+              sendJson(response, 400, { error: isIntranetMarket()
+                ? '目录里已找不到这个插件。请刷新市场。 / This plugin is no longer listed. Refresh the market.'
+                : 'plugin is not in the curated registry' })
               return
             }
             // The list above is already narrowed by the policy's `allow`; asked
@@ -9314,8 +9334,17 @@ export function mountMarketRoutes(
             // The organization fixed this package's version: that exact release
             // installs, whatever the page asked for.
             const orgPin = typeof entry.npm === 'string' ? pinnedVersion(entry.npm) : undefined
+            const intranetPackage = entry.intranetPackage
+            if (intranetPackage !== undefined && (body.version !== undefined && body.version !== entry.version
+              || orgPin !== undefined && orgPin !== entry.version)) {
+              sendJson(response, 409, {
+                targetChanged: true,
+                error: '目录没有指定版本。请刷新市场或联系管理员。 / The requested version is unavailable. Refresh the market or contact your administrator.',
+              })
+              return
+            }
             if (orgPin !== undefined) requestedVersion = orgPin
-            const plainTarget = installTargetFor(entry)
+            const plainTarget = intranetPackage === undefined ? installTargetFor(entry) : intranetInstallTarget(intranetPackage)
             if (plainTarget === null) {
               sendJson(response, 400, { error: 'unsupported source url' })
               return
@@ -9395,9 +9424,11 @@ export function mountMarketRoutes(
               const wantedSpec = String(target).replace(/^file:/, '')
               const installedRepo = repoOfTarget(installedSpec)
               const wantedRepo = repoOfTarget(wantedSpec)
-              const sameSource = aliasOf.toLowerCase() === (entry.npm ?? '').toLowerCase()
-                || (installedRepo !== null && installedRepo === wantedRepo)
-                || installedSpec.toLowerCase() === wantedSpec.toLowerCase()
+              const sameSource = intranetPackage !== undefined
+                ? installedSpec.replace(/^\.\//u, '') === wantedSpec.replace(/^\.\//u, '')
+                : aliasOf.toLowerCase() === (entry.npm ?? '').toLowerCase()
+                  || (installedRepo !== null && installedRepo === wantedRepo)
+                  || installedSpec.toLowerCase() === wantedSpec.toLowerCase()
               let active = false
               try {
                 const manifest = JSON.parse(readFileSync(join(activeProfileDir, 'package.json'), 'utf8')) as { dsh?: { profile?: { bundles?: string[] } } }
@@ -9466,7 +9497,7 @@ export function mountMarketRoutes(
             // Judged on the release being installed: passing null here would
             // re-read `latest`'s manifest and refuse the very version the
             // dialog just found for this host — a loop with the user in it.
-            if (npmName !== null && await refuseHostIncompatible(npmName, entry.name, requestedVersion, force, response, region, 'install-compat')) return
+            if (intranetPackage === undefined && npmName !== null && await refuseHostIncompatible(npmName, entry.name, requestedVersion, force, response, region, 'install-compat')) return
             if (await refuseWorkspaceRoot(target, entry.name, response)) return
             const beforeSpecs = readInstalled(config.profile, activeProfileDir)
             const before = new Set(Object.keys(beforeSpecs))
@@ -9503,6 +9534,11 @@ export function mountMarketRoutes(
                 })
                 return
               }
+            }
+            if (intranetPackage !== undefined) {
+              if (!assertDrainMutation(request, response)) return
+              const manifest = await downloadIntranetPackage({ ...entry, intranetPackage }, activeProfileDir)
+              if (await refuseHostIncompatible(npmName, entry.name, entry.version ?? null, force, response, region, 'install-compat', manifest)) return
             }
             pendingRollbacks.clear()
             const compatibilityBefore = assessProfile(config.profile, activeProfileDir)
@@ -9936,6 +9972,10 @@ export function mountMarketRoutes(
             })
           }, request)
         } catch (error) {
+          if (error instanceof IntranetInstallError || (isIntranetMarket() && error instanceof CatalogLoadError)) {
+            sendJson(response, 502, { error: error.message })
+            return
+          }
           const message = error instanceof Error ? error.message : String(error)
           if (!inProbe()) host.logger?.warn(`[dsh-market] install failed: ${message}`)
           logEvent('error', 'install', `route error: ${message}`)

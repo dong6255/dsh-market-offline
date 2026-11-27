@@ -17,7 +17,8 @@ import { basename, dirname, relative, resolve as resolvePath } from 'node:path'
 import { defineConfig } from 'tsdown'
 import { transform } from 'lightningcss'
 
-const id = 'dshmarket'
+const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { name: string; version: string }
+const id = manifest.name
 
 /**
  * Externals resolved from the loader module table at runtime. Only the
@@ -72,7 +73,7 @@ export default defineConfig({
     'process.env.NODE_ENV': JSON.stringify('production'),
     // The version this bundle was built as, so the page can tell when the
     // server half still running is older (it updated itself, DSH did not restart).
-    '__DSHM_CLIENT_VERSION__': JSON.stringify((JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version),
+    '__DSHM_CLIENT_VERSION__': JSON.stringify(manifest.version),
     'import.meta.env.MODE': JSON.stringify('production'),
     'import.meta.env': JSON.stringify({ MODE: 'production' }),
   },

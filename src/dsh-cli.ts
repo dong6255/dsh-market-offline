@@ -388,6 +388,9 @@ function spawnEnv(invocation: HostPackageManager | null = hostPackageManager): N
   // the market inject its own BatchMode command over the operator's, which is
   // the silent-overwrite shape #713 exists to end.
   const withBuildEnv = { ...process.env, ...hostEnv, ...buildEnvSource() }
+  delete withBuildEnv.DSH_MARKET_MYSQL_URL
+  delete withBuildEnv.DSH_MARKET_MINIO_ACCESS_KEY
+  delete withBuildEnv.DSH_MARKET_MINIO_SECRET_KEY
   // hostEnv follows process.env. PATH is `parts` below: host entries, then
   // the inherited PATH. That PATH is never empty, so dropping the host
   // entries whenever it is already set would leave the bundled Node off
@@ -501,6 +504,14 @@ export function dshArgv(): { file: string; args: string[]; cwd: string | undefin
   }
   // Bare `dsh` is a .cmd shim on Windows that only a shell can start (#13).
   return { file: 'dsh', args: [], cwd: undefined, viaShell: winCmdShim }
+}
+
+/** The plugin child inherits the loaded environment and runs from a different directory. */
+function pluginRuntimeArgs(args: readonly string[]): string[] {
+  return args.filter((arg, index) => {
+    const previous = args[index - 1] ?? ''
+    return !/^--env-file(?:-if-exists)?(?:=|$)/u.test(arg) && !/^--env-file(?:-if-exists)?$/u.test(previous)
+  })
 }
 
 /** Outcome of one spawned plugin command. */
@@ -1471,7 +1482,7 @@ export function runDshPlugin(profile: string, pluginArgs: string[]): Promise<Ins
   const tracker = beginProgress(prepared.target)
   const feed = makeProgressFeeder(tracker)
   return new Promise((resolvePromise) => {
-    const child = spawnShim(file, [...args, 'plugin', '--profile', profile, ...pluginArgs], {
+    const child = spawnShim(file, [...pluginRuntimeArgs(args), 'plugin', '--profile', profile, ...pluginArgs], {
       cwd,
       // pnpm v10 blocks forever on a silent interactive prompt without a TTY
       // (observed on re-add over a pinned git spec); CI mode forces it to act

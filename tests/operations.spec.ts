@@ -214,6 +214,17 @@ describe('finished rows across a page load', () => {
     expect(serializeSettled([rec('op-2', 'done', { needsRefresh: true })])[0]?.needsRefresh).toBe(true)
   })
 
+  it('stores "refresh to use" for the live row, and drops it once the reload happened', () => {
+    // A hot install with a client half is usable only after the next page
+    // load. The flag rides the same store-then-drop path as needsRefresh:
+    // the page reading the row back IS the reload it asked for.
+    expect(serializeSettled([rec('op-1', 'done', { refreshToUse: true })])[0]?.refreshToUse).toBe(true)
+    const [restored] = restoreSettled(JSON.stringify([{
+      id: 'op-1', kind: 'install', name: 'wenbao', url: 'u', state: 'done', refreshToUse: true,
+    }]))
+    expect(restored).toEqual({ id: 'op-1', kind: 'install', name: 'wenbao', url: 'u', state: 'done' })
+  })
+
   it('caps the history at the newest rows', () => {
     const list = Array.from({ length: SETTLED_LIMIT + 5 }, (_, index) => rec(`op-${String(index)}`, 'done'))
     const stored = serializeSettled(list)

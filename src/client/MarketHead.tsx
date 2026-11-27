@@ -2,6 +2,7 @@
  * The Market header: title row, tabs, toolbar and the banners under them.
  */
 
+import { IS_INTRANET_EDITION, MARKET_PACKAGE_NAME_SET } from '../market-identity.ts'
 import { useState } from 'react'
 import { Button, Menu, StateDot, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './Market.module.css'
@@ -110,7 +111,7 @@ export function MarketHead({ c }: { c: MarketHeadCtx }) {
   // host can swap it in place: offer that instead of a restart (or on a
   // Desktop that cannot restart, instead of nothing).
   const marketWaiting = [...restartNames, ...updatedNames, ...Object.keys(activations).filter(name => activations[name]?.state === 'restart')]
-    .some(name => name === 'dshmarket' || name === 'dsh-market')
+    .some(name => MARKET_PACKAGE_NAME_SET.has(name))
   const applyInPlace = hostCaps.selfReload && marketWaiting && !staleServer && reloadingSelf !== 'failed'
   // Four everyday tabs in the row; the rarely used ones (Hidden, Advanced)
   // and the rarely used actions sit behind ···.
@@ -124,6 +125,8 @@ export function MarketHead({ c }: { c: MarketHeadCtx }) {
     try { return localStorage.getItem(MARKET_OFFER_CLOSED_KEY) } catch { return null }
   })
   const showMarketOffer = marketOffer !== null && (marketOffer.version === null || marketOffer.version !== offerClosed)
+  const intranet = IS_INTRANET_EDITION || data?.sources?.some(source => source.id === 'intranet') === true
+  const subtitle = t(intranet ? 'intranetSubtitle' : 'subtitle')
   return (
     <>
       <div ref={headRef} className={css.head}>
@@ -133,14 +136,14 @@ export function MarketHead({ c }: { c: MarketHeadCtx }) {
         <div className={css.headTop}>
         <div className={css.titleRow}>
           <MarketLogo size={18} ambient style={{ flexShrink: 0 }} />
-          <h2 className={css.title}>{t('nav')}</h2>
-          <p className={css.sub}>{t('subtitle')}</p>
+          <h2 className={css.title}>{t(intranet ? 'intranetTitle' : 'nav')}</h2>
+          {subtitle && <p className={css.sub}>{subtitle}</p>}
           </div>
           <div className={css.titleActions}>
           {/* A quiet pointer back to the project — most visitors reach the
               market through a client that embeds it, with no other way to
               find the repo it came from. */}
-          <a className={css.repoLink} href="https://github.com/dsh-market/dsh-market" target="_blank" rel="noreferrer" title="dsh-market · GitHub">dsh-market</a>
+          {!intranet && <a className={css.repoLink} href="https://github.com/dsh-market/dsh-market" target="_blank" rel="noreferrer" title="dsh-market · GitHub">dsh-market</a>}
           {version !== null && (
             <span className={css.marketVersionGroup}>
               <span className={css.version} title={t('versionHint')}>v{version}</span>
@@ -158,7 +161,7 @@ export function MarketHead({ c }: { c: MarketHeadCtx }) {
               )}
             </span>
           )}
-          <a className={css.submitLink} href="https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/blob/main/contributing.md" target="_blank" rel="noreferrer">{t('submitPlugin')}</a>
+          {!intranet && <a className={css.submitLink} href="https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/blob/main/contributing.md" target="_blank" rel="noreferrer">{t('submitPlugin')}</a>}
           </div>
         </div>
         )}
@@ -309,7 +312,7 @@ export function MarketHead({ c }: { c: MarketHeadCtx }) {
               when the row has no room the spacer (and the buttons after it)
               moves to the next line instead of hiding a sponsor. */}
           <span className={`${css.grow} ${css.sponsorSlot}`}>
-            <SponsorMark lang={lang} t={t} />
+            {!intranet && <SponsorMark lang={lang} t={t} />}
           </span>
         </div>
         {!marketGone && updateCheckFailed && (

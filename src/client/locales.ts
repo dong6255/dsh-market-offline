@@ -1,5 +1,7 @@
 /** zh/en/ja dictionaries for the Market settings section and install toast. */
 
+import type { MarketBranding } from '../intranet-config.ts'
+
 export const zh = {
   updateChecksTitle: "更新检查",
   updateChecksAutomatic: "自动检查更新",
@@ -21,6 +23,8 @@ export const zh = {
   updateChecksOpenHost: "到插件页查看",
   updateNotificationsAnnouncement: "有 {count} 个插件可更新。打开插件市场查看。",
   nav: '插件市场',
+  intranetTitle: '内网插件市场',
+  intranetSubtitle: '',
   setCardDesc: '查看插件市场版本与设置。',
   setSelfUpToDate: '已是最新版本',
   setSelfUpdateReady: '有新版本',
@@ -47,6 +51,9 @@ export const zh = {
   srcErrEmpty: '它里面没有可用的插件。',
   srcErrFile: '读不了这个文件。确认路径存在，并且你有读取权限。',
   srcErrEnv: '缺少环境变量 {0}。请联系管理员设置后重启。',
+  srcErrIntranetConfig: '内网配置不完整。请检查 DSH 数据目录下的 dsh-market/intranet.env，或设置 DSH_MARKET_MYSQL_URL 环境变量；仍无法解决请联系管理员。',
+  srcErrIntranetData: '目录数据无法读取。请联系管理员。',
+  srcErrIntranetAuth: '没有目录读取权限。请联系管理员。',
   setCatalogs: '插件目录',
   setCatalogsHint: '公开目录之外，可以再加你自己或公司的目录。',
   setCatalogPublic: '公开目录',
@@ -519,6 +526,7 @@ export const zh = {
   opNeedsChoice: '无法安装 · 已自动撤销，未改动任何插件',
   opDone: '已完成',
   opDoneRefresh: '已安装 · 刷新页面后生效',
+  opDoneRefreshToUse: '已安装 · 刷新后可用',
   opLeaveHint: '可离开本页面，完成后将通知你',
   opLeaveHintAgents: 'Agent 空闲后自动开始',
   opEmpty: '暂无进行中的操作',
@@ -1049,6 +1057,8 @@ export const en: Record<MarketKey, string> = {
   updateChecksOpenHost: "View in Plugins",
   updateNotificationsAnnouncement: "{count} plugin updates available. Open Plugin Market to review.",
   nav: 'Plugin Market',
+  intranetTitle: 'Intranet Plugin Market',
+  intranetSubtitle: '',
   setCardDesc: 'View the plugin market version and settings.',
   setSelfUpToDate: 'Up to date',
   setSelfUpdateReady: 'New version available:',
@@ -1075,6 +1085,9 @@ export const en: Record<MarketKey, string> = {
   srcErrEmpty: 'It has no usable plugins.',
   srcErrFile: 'Couldn\'t read this file. Check that the path exists and you can read it.',
   srcErrEnv: 'The environment variable {0} is not set. Ask your administrator to set it, then restart.',
+  srcErrIntranetConfig: 'The intranet setup is incomplete. Check dsh-market/intranet.env under the DSH data directory, or set DSH_MARKET_MYSQL_URL; contact your administrator if it persists.',
+  srcErrIntranetData: 'The catalog data could not be read. Contact your administrator.',
+  srcErrIntranetAuth: 'Access to the catalog was denied. Contact your administrator.',
   setCatalogs: 'Plugin catalogs',
   setCatalogsHint: 'Add your own or your company\'s catalog beside the public one.',
   setCatalogPublic: 'Public catalog',
@@ -1542,6 +1555,7 @@ export const en: Record<MarketKey, string> = {
   opNeedsChoice: 'Cannot install · reverted automatically, nothing changed',
   opDone: 'Done',
   opDoneRefresh: 'Installed · refresh the page to apply',
+  opDoneRefreshToUse: 'Installed · refresh the page to use it',
   opLeaveHint: 'You can leave this page; you will be notified when it finishes',
   opLeaveHintAgents: 'Starts on its own once the agents go idle',
   opEmpty: 'No operations in progress',
@@ -2057,6 +2071,8 @@ export const ja: Record<MarketKey, string> = {
   updateChecksOpenHost: "プラグイン画面で確認",
   updateNotificationsAnnouncement: "{count} 件のプラグイン更新があります。プラグインマーケットで確認してください。",
   nav: 'プラグインマーケット',
+  intranetTitle: '社内プラグインマーケット',
+  intranetSubtitle: '',
   setCardDesc: 'プラグインマーケットのバージョンと設定を確認します。',
   setSelfUpToDate: '最新バージョンです',
   setSelfUpdateReady: '新しいバージョンがあります',
@@ -2083,6 +2099,9 @@ export const ja: Record<MarketKey, string> = {
   srcErrEmpty: '使えるプラグインがありません。',
   srcErrFile: 'このファイルを読めません。パスが存在し、読み取り権限があるか確認してください。',
   srcErrEnv: '環境変数 {0} が設定されていません。管理者に設定を依頼し、再起動してください。',
+  srcErrIntranetConfig: '社内カタログの設定が不完全です。DSH データディレクトリの dsh-market/intranet.env を確認するか、DSH_MARKET_MYSQL_URL を設定してください。解決しない場合は管理者に連絡してください。',
+  srcErrIntranetData: 'カタログのデータを読み込めません。管理者に連絡してください。',
+  srcErrIntranetAuth: 'カタログへのアクセスが拒否されました。管理者に連絡してください。',
   setCatalogs: 'プラグインカタログ',
   setCatalogsHint: '公開カタログのほかに、自分や会社のカタログを追加できます。',
   setCatalogPublic: '公開カタログ',
@@ -2546,6 +2565,7 @@ export const ja: Record<MarketKey, string> = {
   opNeedsChoice: 'インストールできません · 自動で元に戻しました。何も変更されていません',
   opDone: '完了',
   opDoneRefresh: 'インストールしました · ページを更新すると有効になります',
+  opDoneRefreshToUse: 'インストールしました · ページを更新すると使えます',
   opLeaveHint: 'このページを離れても大丈夫です。完了したら通知します',
   opLeaveHintAgents: 'Agent が空くと自動で始まります',
   opEmpty: '進行中の操作はありません',
@@ -3029,4 +3049,16 @@ export const ja: Record<MarketKey, string> = {
   hostRecoveryRestored: '{0} 件の設定を復元しました。ページを更新すると表示されます。',
   hostRecoveryFail: '復元に失敗しました：',
   hostRecoveryNote: '復元の前にスナップショットが自動で保存されるため、元に戻せます。',
+}
+
+export function marketDictionaries({ title, subtitle }: MarketBranding) {
+  const common = {
+    ...(title === undefined ? {} : { nav: title, intranetTitle: title }),
+    ...(subtitle === undefined ? {} : { subtitle, intranetSubtitle: subtitle }),
+  }
+  return {
+    zh: { ...zh, ...common, ...(title === undefined ? {} : { addMenuMarket: `从${title}安装` }) },
+    en: { ...en, ...common, ...(title === undefined ? {} : { addMenuMarket: `Browse ${title}` }) },
+    ja: { ...ja, ...common, ...(title === undefined ? {} : { addMenuMarket: `${title}から入れる` }) },
+  }
 }

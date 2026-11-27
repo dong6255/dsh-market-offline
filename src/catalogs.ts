@@ -33,7 +33,7 @@ import { logEvent } from './log.ts'
 import { marketFetch } from './net.ts'
 import { isInsideOfflineRoot, resolveBundleFile } from './offline.ts'
 import {
-  asLabel, CATALOG_ID_RE, expandEnv, getPolicy, globMatch, pinnedVersion, PUBLIC_SOURCE_ID, type LocalizedLabel, type Policy,
+  asLabel, CATALOG_ID_RE, expandEnv, getPolicy, globMatch, isIntranetMarket, pinnedVersion, PUBLIC_SOURCE_ID, type LocalizedLabel, type Policy,
 } from './policy.ts'
 import type { Registry, RegistryPlugin } from './registry.ts'
 
@@ -48,6 +48,7 @@ export const MAX_USER_CATALOGS = 8
 
 export type SourceErrorCode =
   | 'network' | 'timeout' | 'auth' | 'http' | 'invalid' | 'empty' | 'file' | 'env' | 'policy'
+  | 'intranet-config' | 'intranet-data' | 'intranet-auth'
 
 /** What went wrong with one source: a code the UI words, plus a short detail. */
 export interface SourceError {
@@ -106,6 +107,7 @@ export interface CatalogConfig {
   policy: Policy
   publicEnabled: boolean
   extras: ExtraSource[]
+  intranet: boolean
   /** Anything beyond "the public catalog and nothing else". */
   active: boolean
   /** Changes whenever what would be fetched (or filtered) changes. */
@@ -140,6 +142,7 @@ export function fallbackLabel(entry: Pick<UserCatalog, 'url' | 'file'>): Localiz
 /** The sources and filters in force right now. Cheap: the policy is cached. */
 export function catalogConfig(): CatalogConfig {
   const policy = getPolicy()
+  const intranet = isIntranetMarket()
   const extras: ExtraSource[] = policy.catalogs.map(entry => ({
     id: entry.id,
     kind: 'policy',
@@ -154,14 +157,17 @@ export function catalogConfig(): CatalogConfig {
       if (!taken.has(entry.id)) extras.push(userSource(entry))
     }
   }
-  const active = extras.length > 0 || !policy.publicCatalog || policy.allow !== null || Object.keys(policy.pins).length > 0
+  // Intranet counts on its own: getPolicy already turns the public catalog
+  // off for it, but the merged path must not depend on that coupling.
+  const active = intranet || extras.length > 0 || !policy.publicCatalog || policy.allow !== null || Object.keys(policy.pins).length > 0
   return {
     policy,
     publicEnabled: policy.publicCatalog,
     extras,
+    intranet,
     active,
     signature: JSON.stringify([
-      policy.publicCatalog, policy.allow, policy.pins,
+      intranet, policy.publicCatalog, policy.allow, policy.pins,
       extras.map(source => [source.id, source.url ?? null, source.file ?? null, source.headers]),
     ]),
   }
@@ -294,7 +300,7 @@ function cleanEntries(value: unknown, baseDir?: string): { plugins: RegistryPlug
     // A catalog cannot claim to be another source: the market stamps `source`
     // itself after the merge, so a stray one is dropped here.
     const {
-      source: _claimed, offlineTarball: _offline, pinned: _pinned, git: _git, tarball: declaredTarball, screenshots: _shots, ...rest
+      source: _claimed, offlineTarball: _offline, intranetPackage: _intranet, pinned: _pinned, git: _git, tarball: declaredTarball, screenshots: _shots, ...rest
     } = entry as Record<string, unknown>
     // A package file that ships with the catalog: resolved here, once, against
     // the catalog's own directory, and kept as an absolute path the install
@@ -548,7 +554,8 @@ export function mergeSources(input: MergeInput): Registry {
   const plugins = [...merged, ...publicPlugins].filter(plugin => entryAllowed(plugin, input.allow)).map(plugin => {
     const pin = typeof plugin.npm === 'string' && Object.keys(pins).length > 0 ? pinnedVersion(plugin.npm, { pins } as Policy) : undefined
     // A pinned entry shows the pinned version, and says why.
-    return pin === undefined ? plugin : { ...plugin, version: pin, pinned: pin }
+    if (pin === undefined || (plugin.intranetPackage !== undefined && pin !== plugin.version)) return plugin
+    return { ...plugin, version: pin, pinned: pin }
   })
   for (const plugin of plugins) {
     const ids = Array.isArray(plugin.category) ? plugin.category : [plugin.category]

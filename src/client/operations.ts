@@ -80,6 +80,14 @@ export interface OperationRecord {
   /** Set with `done` when the change needs a page refresh to be visible. */
   needsRefresh?: boolean
   /**
+   * Set with `done`/`warned` when a HOT install's plugin declares a client
+   * half: the server is live, but the page composes that half only on its
+   * next load, so the plugin is not usable yet. The ✓ row says "refresh to
+   * use" — a bare "done" read as ready-to-use while the panel (and, for a
+   * plugin whose panel is its switch, every tool it offers) was still absent.
+   */
+  refreshToUse?: boolean
+  /**
    * Set with `warned` when the profile's own minimumReleaseAge is what kept
    * this install off the newest release (#635).
    *
@@ -270,9 +278,10 @@ export const SETTLED_LIMIT = 20
  *
  * Failed updates awaiting build approval also keep their original update
  * options so approving after a reload cannot select a different target.
- * `blockedBy` and `conflicts` are deliberately dropped. `needsRefresh` is written so the
- * stored shape stays the record's own, but the restore drops it: only the page
- * that wrote it can still be waiting for that reload.
+ * `blockedBy` and `conflicts` are deliberately dropped. `needsRefresh` and
+ * `refreshToUse` are written so the stored shape stays the record's own, but
+ * the restore drops them: only the page that wrote them can still be waiting
+ * for that reload.
  */
 export function serializeSettled(list: readonly OperationRecord[]): OperationRecord[] {
   return list
@@ -293,6 +302,7 @@ export function serializeSettled(list: readonly OperationRecord[]): OperationRec
       ...(record.kind === 'update' && record.state === 'failed' && (record.blockedBuilds?.length ?? 0) > 0 && record.updateOptions !== undefined
         ? { updateOptions: { ...record.updateOptions } } : {}),
       ...(record.needsRefresh === true ? { needsRefresh: true } : {}),
+      ...(record.refreshToUse === true ? { refreshToUse: true } : {}),
       ...(record.heldRelease === undefined ? {} : { heldRelease: { ...record.heldRelease } }),
     }))
 }
@@ -363,9 +373,10 @@ function restoreSettledRecord(value: unknown): OperationRecord | null {
     ...(detail === undefined ? {} : { detail }),
     ...(blockedBuilds === undefined ? {} : { blockedBuilds }),
     ...(updateOptions === undefined ? {} : { updateOptions }),
-    // `needsRefresh` is deliberately not restored: it told the reader of the
-    // previous page to reload, and this row is only being read because that
-    // reload already happened. Restoring it would ask for a refresh taken.
+    // `needsRefresh` and `refreshToUse` are deliberately not restored: they
+    // told the reader of the previous page to reload, and this row is only
+    // being read because that reload already happened. Restoring them would
+    // ask for a refresh taken.
     ...(heldRelease === undefined ? {} : { heldRelease }),
   }
 }

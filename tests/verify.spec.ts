@@ -264,6 +264,24 @@ describe('verifyActivation (P0-2)', () => {
     expect(verifyActivation('web', 'client-a', new Set(['client-a']))).toMatchObject({ state: 'live', hot: true, bundle: false })
   })
 
+  it('marks a live verdict with the client half the running page has not composed', () => {
+    // The wenbao incident: the server was live (✓ hot), but the right-panel
+    // client bundle composes only on the next page load — and the plugin
+    // gates its tools on that panel. The verdict carries the fact so the ✓
+    // row can say "refresh to use" instead of a bare "done".
+    profile(['dsh-loop'])
+    pkg('dsh-loop', { dsh: { bundle: { patch: './cordis.patch.yml' } }, main: 'index.js' }, { 'index.js': '', 'cordis.patch.yml': SIMPLE_PATCH })
+    expect(verifyActivation('web', 'dsh-loop', new Set(['dsh-loop'])).client).toBeUndefined()
+
+    // Both halves, like wenbao: live server, client still pending the load.
+    pkg('dsh-panel', { dsh: { bundle: { patch: './cordis.patch.yml' }, client: { inject: ['sidebar-right'] } }, main: 'index.js' }, { 'index.js': '', 'cordis.patch.yml': SIMPLE_PATCH })
+    expect(verifyActivation('web', 'dsh-panel', new Set(['dsh-panel']))).toMatchObject({ state: 'live', hot: true, client: true })
+
+    // Client-only shim: same pending load.
+    pkg('client-a', { dsh: { client: {} }, main: 'index.js' }, { 'index.js': '' })
+    expect(verifyActivation('web', 'client-a', new Set(['client-a']))).toMatchObject({ state: 'live', client: true })
+  })
+
   /** #165: a plugin the user wired into their OWN cordis.patch.yml declares
    * nothing, is not hot-mounted until the next boot, and so read as `broken`
    * — the market said the install failed verification while the plugin was

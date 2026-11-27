@@ -79,6 +79,12 @@ export interface DrainOutcome {
   restartRequired: boolean
   activation: string | null
   hot: boolean
+  /**
+   * A hot install whose plugin declares a client half: the server is live,
+   * but the page the user is looking at composes that half only on its next
+   * load. The ✓ row says "refresh to use" instead of a bare "done".
+   */
+  refreshToUse: boolean
 }
 
 /** The browser-facing projection of one operation. */
@@ -279,6 +285,12 @@ function outcomeOf(kind: DrainKind, name: string, payload: Record<string, unknow
   const activation = activations === null ? null : record(activations[name])
   const activationState = activation === null ? null : text(activation.state)
   const hot = payload?.hot === true
+  // Scan the whole activation map, not just `activations[name]`: an install's
+  // activation is keyed by PACKAGE name while `name` here is the catalog's
+  // display name, and the two differ (an intranet row names its plugin one
+  // way and its tarball another). `client` is only ever set on a live verdict.
+  const clientLive = activations !== null
+    && Object.values(activations).some(entry => record(entry)?.client === true)
   return {
     needsRefresh: payload?.needsRefresh === true
       || (kind === 'install' && !hot)
@@ -286,6 +298,7 @@ function outcomeOf(kind: DrainKind, name: string, payload: Record<string, unknow
     restartRequired: activationState === 'restart',
     activation: activationState,
     hot,
+    refreshToUse: kind === 'install' && hot && clientLive,
   }
 }
 

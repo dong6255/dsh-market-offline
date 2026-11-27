@@ -9,6 +9,7 @@
  * or a bare `dsh` on PATH. Without either, specs skip.
  */
 
+import { MARKET_PACKAGE_NAME } from '../../src/market-identity.ts'
 import { exec, execSync, spawn, spawnSync } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { ChildProcess } from 'node:child_process'
@@ -670,14 +671,14 @@ export async function launchMarketScaffold(options: ScaffoldOptions = {}): Promi
       ...selfPackages,
     ])
     if (selfPackages.length > 0) {
-      registry.setLatest('dshmarket', String(selfPackages[0]!.manifest.version))
+      registry.setLatest(MARKET_PACKAGE_NAME, String(selfPackages[0]!.manifest.version))
       // The market comes from the registry, so its dependency is `^x.y.z`
       // rather than a `file:` path. The profile's .npmrc has to exist first:
       // the machine's own npm registry setting outranks the environment
       // variable here, and would resolve the market from the public registry.
       mkdirSync(join(home, 'profiles', 'web'), { recursive: true })
       writeFileSync(join(home, 'profiles', 'web', '.npmrc'), `registry=${registry.npmUrl}\nminimum-release-age=0\n`)
-      await runAsync(`${command} plugin --profile web add dshmarket@${String(selfPackages[0]!.manifest.version)}`,
+      await runAsync(`${command} plugin --profile web add ${MARKET_PACKAGE_NAME}@${String(selfPackages[0]!.manifest.version)}`,
         { ...env, npm_config_registry: registry.npmUrl }, DSH_CWD)
     }
     writeFileSync(
